@@ -78,6 +78,55 @@
       from { opacity: 0; transform: translateY(12px); }
       to { opacity: 1; transform: translateY(0); }
     }
+
+    /* Cross-device layout and touch accessibility (CloMate) */
+    header { padding-top: env(safe-area-inset-top, 0px); }
+    main { min-width: 0; }
+    main .grid > *, main .flex > * { min-width: 0; }
+    button, label[for], select { touch-action: manipulation; }
+    button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid #B86B43; outline-offset: 2px;
+    }
+    #garmentModal, #batchModal, #dataModal, #confirmModal {
+      padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    #garmentModal > div, #batchModal > div, #dataModal > div, #confirmModal > div {
+      max-height: 90vh; max-height: 90dvh;
+    }
+    #dataModal > div, #confirmModal > div { overflow-y: auto; }
+    #toastContainer { bottom: max(20px, env(safe-area-inset-bottom)); max-width: calc(100% - 40px); }
+    @media (max-width: 1023px) {
+      header nav[aria-label="主選單"] { display: none; }
+      header > div:last-child { display: flex; }
+      header .nav-tab-mobile { flex: 1 1 0; min-width: 0; min-height: 44px; padding-inline: 2px; white-space: nowrap; }
+      header #btnDataMenu, header #btnOpenAddModal { min-height: 44px; }
+    }
+    @media (max-width: 640px) {
+      main { padding-inline: 12px !important; }
+      input:not([type="file"]):not([type="checkbox"]):not([type="range"]):not([type="radio"]), select, textarea { font-size: 16px !important; max-width: 100%; }
+      #heroItemSelect { max-width: 100%; }
+      #wardrobeGrid { gap: 10px; }
+      #pickerGrid { max-height: 55vh; max-height: 55dvh; }
+      #mannequinStage { padding-inline: 4px; }
+      #mannequinStage .mannequin-piece { max-width: 35%; }
+      #batchModal > div > div:last-child { flex-wrap: wrap; gap: 8px; }
+      #calendarGrid { gap: 3px; }
+    }
+    @media (max-width: 380px) {
+      header > div:first-child { padding-inline: 10px; gap: 6px; }
+      header #btnOpenAddModal { padding-inline: 8px; }
+      header .nav-tab-mobile { font-size: 11px; }
+      #wardrobeGrid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (hover: none), (pointer: coarse) {
+      .garment-card .group-hover\:opacity-100 { opacity: 1 !important; }
+      .garment-card:hover { transform: none; }
+      .mannequin-piece:hover { transform: none; }
+      .garment-card button, #pickerGrid button { min-height: 36px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .garment-card, .slot-box, .mannequin-piece, .toast-enter { transition: none; animation: none; }
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
