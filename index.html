@@ -725,13 +725,9 @@
           </div>
         </div>
 
-        <!-- Name, Category & Subtype -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div class="sm:col-span-3">
-            <label for="itemName" class="block text-xs font-semibold text-espresso mb-1">物件名稱 *</label>
-            <input id="itemName" type="text" required placeholder="例如：黑色厚底樂福鞋、玳瑁框墨鏡、米白亞麻襯衫" class="w-full px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30" />
-          </div>
-          <div class="sm:col-span-1">
+        <!-- Category & Subtype -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
             <label for="itemCategory" class="block text-xs font-semibold text-espresso mb-1">大分類 *</label>
             <select id="itemCategory" class="w-full px-3 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30">
               <option value="top">上衣</option>
@@ -743,19 +739,11 @@
               <option value="accessory">飾品與配件</option>
             </select>
           </div>
-          <div class="sm:col-span-2">
+          <div>
             <label for="itemSubType" class="block text-xs font-semibold text-espresso mb-1">細項類型</label>
             <select id="itemSubType" class="w-full px-3 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30">
               <!-- Dynamically populated by JS -->
             </select>
-          </div>
-        </div>
-
-        <!-- Color Swatches -->
-        <div>
-          <label class="block text-xs font-semibold text-espresso mb-1.5">主色系（影響配色建議引擎判讀）</label>
-          <div id="colorSwatches" class="flex flex-wrap items-center gap-2">
-            <!-- Rendered by JS -->
           </div>
         </div>
 
@@ -775,22 +763,10 @@
           </div>
         </div>
 
-        <!-- Brand & Price -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label for="itemBrand" class="block text-xs font-semibold text-espresso mb-1">品牌（選填）</label>
-            <input id="itemBrand" type="text" placeholder="例如：UNIQLO、MUJI、Nike" class="w-full px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30" />
-          </div>
-          <div>
-            <label for="itemPrice" class="block text-xs font-semibold text-espresso mb-1">購入價格 NT$（選填）</label>
-            <input id="itemPrice" type="number" min="0" step="10" placeholder="例如：1280" class="w-full px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30" />
-          </div>
-        </div>
-
-        <!-- Notes -->
+        <!-- Brand -->
         <div>
-          <label for="itemNotes" class="block text-xs font-semibold text-espresso mb-1">材質 / 穿搭備註（選填）</label>
-          <input id="itemNotes" type="text" placeholder="例如：霧面金扣、適合搭大地色系" class="w-full px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30" />
+          <label for="itemBrand" class="block text-xs font-semibold text-espresso mb-1">品牌（選填）</label>
+          <input id="itemBrand" type="text" placeholder="例如：UNIQLO、MUJI、Nike" class="w-full px-3.5 py-2 rounded-xl bg-ivory border border-borderwarm text-sm focus:outline-none focus:ring-2 focus:ring-terracotta/30" />
         </div>
 
         <p id="formError" class="hidden text-xs text-red-600 font-medium"></p>
@@ -2648,17 +2624,7 @@
       const svgUrl = generateGarmentSvgDataUrl(state.modalIconType, state.modalColorHex);
       document.getElementById('svgPreviewBox').innerHTML = `<img src="${svgUrl}" alt="圖示預覽" class="w-full h-full object-contain rounded-xl" />`;
 
-      document.getElementById('colorSwatches').innerHTML = COLORS.map(c => {
-        const active = state.modalColorHex === c.hex;
-        return `
-          <button type="button" data-swatch-hex="${c.hex}" data-swatch-name="${c.name}" class="px-2.5 py-1 rounded-full text-xs border flex items-center gap-1.5 transition ${
-            active ? 'border-terracotta bg-terracotta/10 font-semibold text-espresso' : 'border-borderwarm bg-white text-muted hover:text-espresso'
-          }">
-            <span class="w-3 h-3 rounded-full border border-black/15" style="background:${c.hex}"></span>
-            <span>${c.name}</span>
-          </button>
-        `;
-      }).join('');
+
 
       document.getElementById('seasonCheckboxes').innerHTML = SEASONS.map(s => {
         const active = state.modalSeasons.includes(s);
@@ -2689,13 +2655,10 @@
       if (itemToEdit) {
         document.getElementById('modalTitle').textContent = '編輯個人物件';
         document.getElementById('editItemId').value = itemToEdit.id;
-        document.getElementById('itemName').value = itemToEdit.name || '';
         const cat = itemToEdit.category || 'top';
         document.getElementById('itemCategory').value = cat;
         populateSubTypeSelect(cat, itemToEdit.subType || '');
         document.getElementById('itemBrand').value = itemToEdit.brand || '';
-        document.getElementById('itemPrice').value = itemToEdit.price || '';
-        document.getElementById('itemNotes').value = itemToEdit.notes || '';
         state.modalColorHex = itemToEdit.colorHex || '#F8F8F6';
         state.modalColorName = itemToEdit.colorName || '純白';
         state.modalSeasons = [...(itemToEdit.seasons || ['春', '秋'])];
@@ -3270,7 +3233,7 @@
           state.modalColorHex = detected.hex;
           state.modalColorName = detected.name;
           const hint = document.getElementById('autoColorHint');
-          hint.textContent = `已自動偵測主色系：${detected.name}（可在下方手動微調）`;
+          hint.textContent = `已自動辨識主色系：${detected.name}`;
           hint.classList.remove('hidden');
           renderModalControls();
         });
@@ -3302,13 +3265,7 @@
         renderModalControls();
       });
 
-      document.getElementById('colorSwatches').addEventListener('click', e => {
-        const btn = e.target.closest('[data-swatch-hex]');
-        if (!btn) return;
-        state.modalColorHex = btn.dataset.swatchHex;
-        state.modalColorName = btn.dataset.swatchName;
-        renderModalControls();
-      });
+
 
       document.getElementById('seasonCheckboxes').addEventListener('click', e => {
         const btn = e.target.closest('[data-toggle-season]');
@@ -3336,18 +3293,11 @@
 
       document.getElementById('garmentForm').addEventListener('submit', e => {
         e.preventDefault();
-        const name = document.getElementById('itemName').value.trim();
-        const errEl = document.getElementById('formError');
-        if (!name) {
-          errEl.textContent = '請輸入物件名稱';
-          errEl.classList.remove('hidden');
-          return;
-        }
         const category = document.getElementById('itemCategory').value;
-        const subType = document.getElementById('itemSubType').value;
+        const subType = document.getElementById('itemSubType').value || getCategoryLabel(category);
         const brand = document.getElementById('itemBrand').value.trim();
-        const price = Number(document.getElementById('itemPrice').value) || 0;
-        const notes = document.getElementById('itemNotes').value.trim();
+        const cleanSub = subType.split(' / ')[0];
+        const autoName = [brand, state.modalColorName, cleanSub].filter(Boolean).join(' ');
         const finalImage = state.modalImgMode === 'upload' && state.modalUploadedDataUrl
           ? state.modalUploadedDataUrl
           : generateGarmentSvgDataUrl(state.modalIconType, state.modalColorHex);
@@ -3356,7 +3306,7 @@
         if (editId) {
           const existing = getItemById(editId);
           if (existing) {
-            existing.name = name;
+            existing.name = existing.name || autoName;
             existing.category = category;
             existing.subType = subType;
             existing.colorHex = state.modalColorHex;
@@ -3364,16 +3314,14 @@
             existing.seasons = [...state.modalSeasons];
             existing.occasions = [...state.modalOccasions];
             existing.brand = brand;
-            existing.price = price;
-            existing.notes = notes;
             existing.image = finalImage;
             existing.isSample = false;
           }
-          showToast(`已更新「${name}」`);
+          showToast(`已更新「${existing ? existing.name : autoName}」`);
         } else {
           state.items.unshift({
             id: 'item_' + Date.now(),
-            name,
+            name: autoName,
             category,
             subType,
             colorHex: state.modalColorHex,
@@ -3381,15 +3329,15 @@
             seasons: [...state.modalSeasons],
             occasions: [...state.modalOccasions],
             brand,
-            price,
+            price: 0,
             wearCount: 0,
             favorite: false,
-            notes,
+            notes: '',
             image: finalImage,
             isSample: false,
             createdAt: Date.now()
           });
-          showToast(`已將「${name}」加入個人衣櫃！`);
+          showToast(`已將「${autoName}」加入個人衣櫃！`);
         }
 
         saveState();
