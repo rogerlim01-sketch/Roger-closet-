@@ -884,6 +884,7 @@
       </div>
       <div class="p-5 space-y-3 text-sm">
         <p class="text-xs text-muted leading-relaxed">你的衣櫃單品、鞋包配件照片與穿搭靈感會自動儲存在目前瀏覽器中。你也可以匯出 JSON 檔案作為備份，或在其他裝置匯入。</p>
+        <button id="btnShareBackup" class="w-full px-4 py-2.5 rounded-xl bg-ivory border border-borderwarm text-espresso font-medium">分享備份檔（可選 Google 雲端硬碟）</button>
         <button id="btnExportJson" class="w-full px-4 py-2.5 rounded-xl bg-ivory hover:bg-sand border border-borderwarm text-espresso font-medium flex items-center justify-center gap-2 transition">
           <i data-lucide="download" class="w-4 h-4"></i>
           <span>匯出我的衣櫃備份 (.json)</span>
@@ -3439,16 +3440,30 @@
       document.getElementById('btnCloseDataModal').addEventListener('click', () => {
         document.getElementById('dataModal').classList.add('hidden');
       });
+      function makeBackupFile() {
+        const { items, outfits, calendarLogs, mannequinCustomPhoto, personalSeason } = state;
+        const contents = JSON.stringify({ items, outfits, calendarLogs, mannequinCustomPhoto, personalSeason });
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        return new File([contents], 'my_wardrobe_' + stamp + '.json', { type: 'application/json' });
+      }
+      document.getElementById('btnShareBackup').addEventListener('click', async () => {
+        const files = [makeBackupFile()];
+        if (!navigator.canShare?.({ files })) {
+          showToast('請先匯出 JSON，再到 Google 雲端硬碟上傳備份檔。');
+          return;
+        }
+        try {
+          await navigator.share({ files });
+        } catch (error) {
+          if (error.name !== 'AbortError') showToast('分享失敗，請使用匯出 JSON 備份。', 'error');
+        }
+      });
       document.getElementById('btnExportJson').addEventListener('click', () => {
-        const blob = new Blob([JSON.stringify({
-          items: state.items,
-          outfits: state.outfits,
-          calendarLogs: state.calendarLogs
-        }, null, 2)], { type: 'application/json' });
+        const blob = makeBackupFile();
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'my_wardrobe_backup.json';
+        a.download = blob.name;
         a.click();
         URL.revokeObjectURL(url);
         showToast('已匯出衣櫃備份檔！');
@@ -3461,15 +3476,21 @@
           try {
             const parsed = JSON.parse(ev.target.result);
             if (!Array.isArray(parsed.items)) throw new Error('格式錯誤');
-            state.items = parsed.items;
-            state.outfits = Array.isArray(parsed.outfits) ? parsed.outfits.map(o => ({ ...o, slots: normalizeSlots(o.slots) })) : [];
-            state.calendarLogs = parsed.calendarLogs || {};
-            saveState();
+            if (!window.confirm('將用這份備份的 ' + parsed.items.length + ' 件衣物取代本機衣櫃與穿搭紀錄，確定還原？')) return;
+            const restored = {
+              items: parsed.items,
+              outfits: Array.isArray(parsed.outfits) ? parsed.outfits.map(o => ({ ...o, slots: normalizeSlots(o.slots) })) : [],
+              calendarLogs: parsed.calendarLogs || {},
+              mannequinCustomPhoto: parsed.mannequinCustomPhoto === undefined ? state.mannequinCustomPhoto : parsed.mannequinCustomPhoto,
+              personalSeason: parsed.personalSeason === undefined ? state.personalSeason : parsed.personalSeason
+            };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
+            Object.assign(state, restored);
             document.getElementById('dataModal').classList.add('hidden');
             switchTab(state.activeTab);
             showToast(`成功匯入 ${state.items.length} 件個人物件！`);
           } catch (err) {
-            showToast('匯入失敗，請確認檔案為正確的 JSON 備份檔', 'error');
+            showToast(err.name === 'QuotaExceededError' ? '本機儲存空間不足，無法還原備份。' : '匯入失敗，請確認 JSON 備份格式。', 'error');
           }
         };
         reader.readAsText(file);
