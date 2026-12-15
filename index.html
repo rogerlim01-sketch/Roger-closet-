@@ -884,6 +884,14 @@
       </div>
       <div class="p-5 space-y-3 text-sm">
         <p class="text-xs text-muted leading-relaxed">你的衣櫃單品、鞋包配件照片與穿搭靈感會自動儲存在目前瀏覽器中。你也可以匯出 JSON 檔案作為備份，或在其他裝置匯入。</p>
+        <section class="space-y-2 rounded-xl border border-borderwarm p-3">
+          <h3 class="font-bold">跨裝置衣櫃</h3>
+          <p id="cloudStatus" role="status" class="text-sm">正在載入 Google 登入…</p>
+          <button id="cloudLogin" disabled class="px-3 py-2 border rounded-lg">使用 Google 登入</button>
+          <button id="cloudUpload" hidden class="px-3 py-2 border rounded-lg">上傳這台的衣櫃</button>
+          <button id="cloudDownload" hidden class="px-3 py-2 border rounded-lg">讀取雲端衣櫃</button>
+          <button id="cloudLogout" hidden class="px-3 py-2 border rounded-lg">登出</button>
+        </section>
         <button id="btnShareBackup" class="w-full px-4 py-2.5 rounded-xl bg-ivory border border-borderwarm text-espresso font-medium">分享備份檔（可選 Google 雲端硬碟）</button>
         <button id="btnExportJson" class="w-full px-4 py-2.5 rounded-xl bg-ivory hover:bg-sand border border-borderwarm text-espresso font-medium flex items-center justify-center gap-2 transition">
           <i data-lucide="download" class="w-4 h-4"></i>
@@ -1555,6 +1563,7 @@
           mannequinCustomPhoto: state.mannequinCustomPhoto,
           personalSeason: state.personalSeason
         }));
+        window.dispatchEvent(new Event('wardrobe-saved'));
       } catch (e) {
         showToast('瀏覽器儲存空間已滿，建議先匯出 JSON 備份或刪除部分舊照片', 'error');
       }
@@ -3486,6 +3495,7 @@
             };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(restored));
             Object.assign(state, restored);
+            window.dispatchEvent(new Event('wardrobe-saved'));
             document.getElementById('dataModal').classList.add('hidden');
             switchTab(state.activeTab);
             showToast(`成功匯入 ${state.items.length} 件個人物件！`);
@@ -3576,5 +3586,118 @@
       });
     });
   </script>
+<script type="module">
+const cloudStatus = document.getElementById('cloudStatus');
+const button = name => document.getElementById('cloud' + name);
+const message = text => { cloudStatus.textContent = text; };
+const snapshot = () => {
+  const {items, outfits, calendarLogs, mannequinCustomPhoto, personalSeason} = state;
+  return JSON.stringify({items, outfits, calendarLogs, mannequinCustomPhoto, personalSeason});
+};
+function partsOf(text) {
+  const parts = [];
+  for (let start = 0; start < text.length;) {
+    let end = Math.min(text.length, start + 100000);
+    if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1])) end--;
+    parts.push(text.slice(start, end));
+    start = end;
+  }
+  return parts;
+}
+async function startCloud() {
+  const sdk = 'https://www.gstatic.com/firebasejs/11.10.0/firebase-';
+  const [app, authApi, dbApi] = await Promise.all(['app','auth','firestore'].map(name => import(sdk + name + '.js')));
+  const firebase = app.initializeApp({
+    apiKey:'AIzaSyCA5KoJjDXtt0WAgtEZmZIZbdnA8RkPBOo',
+    authDomain:'clomate.firebaseapp.com', projectId:'clomate',
+    appId:'1:35574060325:web:a3054c022e1adc93f7b6cc'
+  });
+  const auth = authApi.getAuth(firebase), db = dbApi.getFirestore(firebase);
+  const linkKey = STORAGE_KEY + '_cloud_link';
+  let previousLink = {};
+  try { previousLink = JSON.parse(localStorage.getItem(linkKey)) || {}; } catch {}
+  let session = null, busy = false, timer;
+  function queueSave() {
+    clearTimeout(timer);
+    if (session?.version) timer = setTimeout(() => transfer('auto'), 900);
+  }
+  window.addEventListener('wardrobe-saved', queueSave);
+  window.addEventListener('online', queueSave);
+  window.addEventListener('storage', e => {
+    if (session && (e.key === STORAGE_KEY || e.key === null)) {
+      session = null;
+      message('另一個分頁已更動衣櫃，請重新整理本頁。');
+    }
+  });
+  async function transfer(mode) {
+    const active = session;
+    if (!active || busy || !auth.currentUser || active.uid !== auth.currentUser.uid) return;
+    busy = true;
+    const before = snapshot();
+    const root = dbApi.doc(db, 'wardrobes', active.uid);
+    const part = i => dbApi.doc(root, 'parts', String(i));
+    try {
+      const downloading = mode === 'download';
+      if (mode === 'auto' && active.last === before) return;
+      if (mode === 'upload' && !active.version &&
+          !confirm('將本機 ' + state.items.length + ' 件衣物與照片上傳至 ' + auth.currentUser.email + ' 的衣櫃？')) return;
+      const result = await dbApi.runTransaction(db, async tx => {
+        if (session !== active) throw Error('登入狀態已變更。');
+        const head = (await tx.get(root)).data();
+        if (head && (!head.version || !Number.isInteger(head.count) || head.count < 1 || head.count > 100)) throw Error('雲端衣櫃格式無法讀取。');
+        if (downloading) {
+          if (!head) throw Error('雲端還沒有衣櫃。請先在有衣物的手機上傳。');
+          const chunks = await Promise.all(Array.from({length:head.count}, (_,i) => tx.get(part(i))));
+          const raw = chunks.map(doc => {
+            if (typeof doc.data()?.text !== 'string') throw Error('雲端資料不完整。');
+            return doc.data().text;
+          }).join('');
+          return {version:head.version, raw};
+        }
+        if ((head?.version ?? null) !== (active.version || (previousLink.uid === active.uid ? previousLink.version : null))) throw Error('雲端已有另一個版本。請先匯出本機備份，再讀取雲端衣櫃。');
+        if (new Blob([before]).size > 7000000) throw Error('衣櫃超過單次同步容量，請使用 JSON 備份。');
+        const chunks = partsOf(before), version = crypto.randomUUID();
+        chunks.forEach((text,i) => tx.set(part(i), {text}));
+        for (let i = chunks.length; i < (head?.count || 0); i++) tx.delete(part(i));
+        tx.set(root, {version, count:chunks.length});
+        return {version, raw:before};
+      });
+      if (session !== active || auth.currentUser?.uid !== active.uid) return;
+      if (downloading) {
+        const next = JSON.parse(result.raw);
+        if (!Array.isArray(next.items) || !Array.isArray(next.outfits)) throw Error('雲端衣櫃格式錯誤。');
+        if (snapshot() !== before) throw Error('讀取時本機資料有變動，請再試一次。');
+        if (result.raw !== before && !confirm('用雲端的 ' + next.items.length + ' 件衣物取代本機 ' + state.items.length + ' 件及穿搭、照片與設定？若要保留兩份，請先取消並匯出本機備份。')) return;
+        localStorage.setItem(STORAGE_KEY, result.raw);
+        Object.assign(state, next);
+        loadState();
+        switchTab(state.activeTab);
+      }
+      active.version = result.version;
+      previousLink = {uid:active.uid, version:result.version};
+      localStorage.setItem(linkKey, JSON.stringify(previousLink));
+      active.last = downloading ? snapshot() : before;
+      message('已同步 ' + new Date().toLocaleTimeString() + '。本頁後續修改會自動上傳；其他裝置可按「讀取雲端衣櫃」。');
+      if (snapshot() !== active.last) queueSave();
+    } catch (e) {
+      message('未完成同步：' + e.message);
+      if (mode === 'auto') showToast('衣櫃尚未同步，請查看資料管理。', 'error');
+    } finally { busy = false; }
+  }
+  button('Upload').onclick = () => transfer('upload');
+  button('Download').onclick = () => transfer('download');
+  button('Logout').onclick = () => authApi.signOut(auth).catch(e => message(e.message));
+  button('Login').onclick = () => authApi.signInWithPopup(auth, new authApi.GoogleAuthProvider()).catch(e => message('登入未完成：' + e.message));
+  authApi.onAuthStateChanged(auth, user => {
+    clearTimeout(timer);
+    session = user ? {uid:user.uid, version:null, last:null} : null;
+    button('Login').disabled = false;
+    button('Login').hidden = !!user;
+    ['Upload','Download','Logout'].forEach(name => button(name).hidden = !user);
+    message(user ? user.email + '｜有衣物的手機先上傳，其他裝置再讀取。' : '登入後可將衣櫃同步到其他裝置。');
+  });
+}
+startCloud().catch(() => message('雲端服務無法載入，請連網後重新整理。'));
+</script>
 </body>
 </html>
